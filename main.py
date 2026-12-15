@@ -1,7 +1,7 @@
 """
 ================================================================
   Cloud Functions 진입점 — main.py
-  v3.4.0
+  v3.6.0
   main.py
 ================================================================
 
@@ -29,6 +29,7 @@ import functions_framework
 from google.cloud import storage
 
 import korea_crawler
+import public_collector  # PUBLIC_COLLECTOR_V1
 import overseas_collector
 import article_generator
 import daily_briefing
@@ -250,27 +251,13 @@ def run_pipeline(request):
                 notifier.send_briefing_result({"success": False, "error": str(e), "cost_usd": 0})
         # ─────────────────────────────────────────────────
 
-        # ── 1. 국내 크롤링 ────────────────────────────
-        print("\n[1/5] 국내 뉴스 크롤링")
-        try:
-            korea_articles = korea_crawler.crawl_all(limit_per_site=3)
-            stats["korea_count"] = len(korea_articles)
-            print(f"  ✅ 국내 {len(korea_articles)}건")
-        except Exception as e:
-            err = f"국내 크롤링 오류: {e}"
-            print(f"  ❌ {err}")
-            stats["errors"].append(err)
-            korea_articles = []
-
-        # ── 1.5. 돈가 파싱 + DB 저장 ────────────────────
-        try:
-            dongga_price = korea_crawler.parse_dongga_from_articles(korea_articles)
-            if dongga_price:
-                korea_crawler.save_dongga_to_db(db_manager.get_engine(), dongga_price)
-            else:
-                print("  [돈가] 기사에서 돈가 파싱 실패")
-        except Exception as e:
-            print(f"  [돈가 저장 오류] {e}")
+        # ── 1. 국내 수집 ──────────────────────────────
+        # KOREA_PRESS_OFF_V1 (2026-12-15): 국내 전문지 크롤링·재작성 중단.
+        # 국내 기사는 공공·공개 자료 수집기(public_collector, 작업 중)로 대체 예정.
+        # 그 전까지 국내 0건 → article_generator가 글로벌로 4건 채움.
+        print("\n[1/5] 국내 수집 — 전문지 크롤링 중단됨 (공공자료 수집기 준비 중)")
+        korea_articles = []
+        stats["korea_count"] = 0
 
         # ── 2. 해외 수집 (v3: 아시아 + 영어권 분리 반환) ─
         print("\n[2/5] 해외 뉴스 수집 (아시아 + 영어권)")
@@ -363,6 +350,24 @@ def run_pipeline(request):
             print(f"  ❌ {err}")
             stats["errors"].append(err)
             generated = []
+
+        # ── 3.5. 국내 공공자료 기사 (PUBLIC_COLLECTOR_V1) ──
+        # 시세(축산물품질평가원 대표가격) + 농식품부 보도자료. 글로벌 4건과 별도.
+        try:
+            domestic = public_collector.run_domestic(db_manager.get_engine())
+            if domestic:
+                generated = list(generated) + domestic
+                stats["korea_count"] = len(domestic)
+                stats["generated_count"] = len(generated)
+                stats["passed_count"] = sum(
+                    1 for a in generated if a.get("validation", {}).get("passed")
+                )
+                stats["total_cost_usd"] = sum(a.get("cost_usd", 0) for a in generated)
+            print(f"  ✅ 국내 공공자료 기사 {len(domestic)}건")
+        except Exception as e:
+            err = f"국내 공공자료 오류: {e}"
+            print(f"  ❌ {err}")
+            stats["errors"].append(err)
 
         # ── 4. GCS 저장 ───────────────────────────────
         print(f"\n[4/5] 결과 GCS 저장")

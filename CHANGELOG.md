@@ -1,3 +1,23 @@
+## main.py v3.6.0 / public_collector.py v1.0.0 — 2026-12-15
+**Cloud Functions**: handon-news-pipeline
+
+### 국내 공공자료 기사 추가
+- public_collector.py 신규: 축산물품질평가원 돼지 대표가격 API + 농식품부 보도자료 RSS
+- 시세 기사: 새 경매일마다 1건(slug dongga-YYYYMMDD), API 숫자 그대로, AI 미사용
+- 보도자료 기사: 양돈 키워드 제목만, 회차당 최대 1건, 출처(농식품부·공공누리 1유형) 명시
+- dong_price: 대표가격 source='ekape'로 저장, 다른 출처 값은 공식값으로 갱신
+- 중복 확인 실패 시 기사 생성 안 함
+
+## main.py v3.5.0 — 2026-12-15
+**Cloud Functions**: handon-news-pipeline
+
+### 국내 전문지 크롤링 중단
+- korea_crawler.crawl_all() 호출 중단 (돼지와사람·한돈뉴스·양돈타임스·라이브한돈뉴스)
+- 돼지와사람 기사 본문 돈가 파싱(parse_dongga_from_articles → dong_price) 중단
+- 국내 0건 시 article_generator 기존 로직으로 글로벌 4건 생성
+- korea_crawler.py 파일과 import는 유지 (되돌리기용)
+- 후속: 공공·공개 자료 수집기(public_collector.py)로 국내 기사 대체
+
 ## review_collector v1.0.0 ~ v1.0.2 — 2026-06-12
 **Cloud Functions**: handon-2016review-pipeline, handon-2006review-pipeline
 **배포일**: 2026-06-12 (KST)
