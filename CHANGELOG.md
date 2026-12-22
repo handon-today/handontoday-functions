@@ -1,3 +1,15 @@
+## public_collector.py v1.1.1 — 2026-12-23 (v1.1.0 + 정책브리핑 실제 페이지 형태 반영)
+**Cloud Functions**: handon-news-pipeline (main.py 변경 없음)
+
+### 국내 공공자료 출처 추가
+- 정책브리핑(korea.kr) 보도자료 검색: '돼지'·'양돈'·'가축동향' 최근 3일, 허용 기관(농식품부·농진청·국가데이터처·기후에너지환경부·검역본부·식약처)만
+  - 상세 페이지에 공공누리 제1유형 표시가 있을 때만 사용, 출처 "○○ 보도자료(정책브리핑, 공공누리 제1유형)"
+  - 회차당 최대 1건, 가축동향조사 우선. 같은 URL·같은 제목으로 쓴 기사가 있으면 건너뜀(농식품부 RSS 중복 포함)
+- 주간 돈가 정리: 지난주 대표가격 평균·전주 대비 (slug dongga-week-YYYYMMDD, AI 미사용)
+- 월간 돼지고기 소비자가격·재고: 축산물유통정보 API consumerPriceMonth·LPStock, judgeKind=4304 (slug pork-monthly-YYYYMM, 매월 5일부터, AI 미사용)
+- 농식품부 RSS 기사 프롬프트·출처 표기는 v1.0과 같음 (템플릿으로만 정리)
+- tests/test_public_collector_v11.py, dry_run_public.py 추가
+
 ## main.py v3.6.0 / public_collector.py v1.0.0 — 2026-12-15
 **Cloud Functions**: handon-news-pipeline
 
