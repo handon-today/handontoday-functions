@@ -1,7 +1,7 @@
 """
 ================================================================
   국내 공공자료 수집·기사 생성 — public_collector.py
-  v1.1.1
+  v1.1.2
   public_collector.py
 ================================================================
 
@@ -1020,6 +1020,18 @@ def fetch_pork_stock(year, month, fetch=None):
     return None
 
 
+def fetch_latest_pork_stock(year, month, max_back=4, fetch=None):
+    """(year, month)부터 거슬러 올라가며 공개된 가장 최근 달 재고.
+    재고는 2~3개월 늦게 공개됨. → (y, m, {"total", "unit"}) 또는 None."""
+    y, m = year, month
+    for _ in range(max_back + 1):
+        st = fetch_pork_stock(y, m, fetch)
+        if st:
+            return y, m, st
+        y, m = _prev_month(y, m)
+    return None
+
+
 def build_monthly_pork_article(year, month, prices, prev_prices, stock, prev_stock):
     """지난달 돼지고기 소비자가격·재고 기사. 자료가 하나도 없으면 None."""
     if not prices and not stock:
@@ -1028,8 +1040,11 @@ def build_monthly_pork_article(year, month, prices, prev_prices, stock, prev_sto
     sections = []
     price_items = []
     for p in prices[:12]:
-        name = p["item"] + (f" {p['grade']}" if p["grade"] and p["grade"] not in ("-",) else "")
-        unit = f"/{p['unit']}" if p["unit"] else ""
+        name = p["item"] + (f" {p['grade']}" if p["grade"] and p["grade"] not in ("-", "0", "00") else "")
+        u = (p["unit"] or "").strip()
+        if u.startswith("원"):          # 실제 API 단위는 "원/100g"
+            u = u[1:]
+        unit = u if u.startswith("/") else (f"/{u}" if u else "")
         line = f"{name}: {_fmt(p['price'])}원{unit}"
         pp = prev_map.get((p["item"], p["grade"]))
         if isinstance(pp, (int, float)) and isinstance(p["price"], (int, float)) and pp:
@@ -1040,20 +1055,26 @@ def build_monthly_pork_article(year, month, prices, prev_prices, stock, prev_sto
     if price_items:
         sections.append(("1. 부위별 소비자가격", price_items, None))
     stock_line = None
+    stock_tag = ""
     if stock:
-        stock_line = f"{month}월 돼지고기 재고: {_fmt(stock['total'])}{stock['unit']}"
+        sm = stock.get("month", month)
+        # 기사 달보다 이전 달 자료면 "9월 최신"처럼 달을 밝힘
+        stock_tag = f" ({sm}월 최신)" if (stock.get("year", year), sm) != (year, month) else ""
+        sunit = {"ton": "톤"}.get(stock["unit"], stock["unit"])
+        stock_line = (f"돼지고기 재고{stock_tag}: {_fmt(stock['total'])}{sunit}" if stock_tag
+                      else f"{sm}월 돼지고기 재고: {_fmt(stock['total'])}{sunit}")
         if prev_stock and prev_stock.get("total"):
             d = stock["total"] - prev_stock["total"]
             d = int(d) if float(d).is_integer() else round(d, 1)
-            stock_line += f" (전월 {_fmt(prev_stock['total'])}{prev_stock['unit']} 대비 {'+' if d > 0 else ''}{_fmt(d)}{stock['unit']})"
-        sections.append((f"{len(sections) + 1}. 재고", [stock_line], None))
+            stock_line += f" (전월 {_fmt(prev_stock['total'])}{sunit} 대비 {'+' if d > 0 else ''}{_fmt(d)}{sunit})"
+        sections.append((f"{len(sections) + 1}. 재고{stock_tag}", [stock_line], None))
 
     title = f"🥩 {year}년 {month}월 돼지고기 소비자가격·재고"
     if price_items:
         deck = f"축산물품질평가원이 공개한 {year}년 {month}월 돼지고기 부위별 소비자가격"
-        deck += "과 재고 현황입니다." if stock_line else "입니다."
+        deck += f"과 재고{stock_tag} 현황입니다." if stock_line else "입니다."
     else:
-        deck = f"축산물품질평가원이 공개한 {year}년 {month}월 돼지고기 재고 현황입니다."
+        deck = f"축산물품질평가원이 공개한 돼지고기 재고{stock_tag} 현황입니다."
     summary = price_items[0] if price_items else stock_line
     src = "자료: 축산물품질평가원 축산물유통정보(공공데이터포털 오픈API). 공개된 값을 그대로 옮겼습니다."
     return _render(title, deck, sections, summary, src, f"pork-monthly-{year}{month:02d}",
@@ -1130,9 +1151,15 @@ def run_domestic(engine, with_images=True):
                         return None
                 cur_p = _safe(fetch_pork_consumer_month, f"{y}{m:02d}") or []
                 prev_p = (_safe(fetch_pork_consumer_month, f"{py_}{pm_:02d}") or []) if cur_p else []
-                st = _safe(fetch_pork_stock, y, m)
-                pst = _safe(fetch_pork_stock, py_, pm_) if st else None
-                print(f"  [월간 돼지고기] 소비자가격 {len(cur_p)}행, 재고 {'있음' if st else '없음'}")
+                st, pst = None, None
+                latest = _safe(fetch_latest_pork_stock, y, m)
+                if latest:
+                    sy, sm, st = latest
+                    st = dict(st, year=sy, month=sm)
+                    psy, psm = _prev_month(sy, sm)
+                    pst = _safe(fetch_pork_stock, psy, psm)
+                print(f"  [월간 돼지고기] 소비자가격 {len(cur_p)}행, "
+                      f"재고 {str(st['month']) + '월분' if st else '없음'}")
                 mart = build_monthly_pork_article(y, m, cur_p, prev_p, st, pst)
                 if mart:
                     out.append(mart)

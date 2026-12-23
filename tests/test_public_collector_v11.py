@@ -266,6 +266,35 @@ class MonthlyTest(unittest.TestCase):
         self.assertIn("목심: 2,610원/100g (전월 2,650원 대비 -40원)", md)
         self.assertIn("11월 돼지고기 재고: 45,123톤 (전월 44,000톤 대비 +1,123톤)", md)
 
+    def test_latest_stock_label(self):
+        # 11월 기사인데 재고는 9월까지만 공개된 경우
+        def fake(url):
+            if "consumerPriceMonth" in url and "standYm=202611" in url:
+                return PRICE_XML.format(p1="2,795", p2="2,610")
+            if "LPStock" in url and "standMm=09" in url:
+                return STOCK_XML.format(ym="202609", tot="16,213.6")
+            if "LPStock" in url and "standMm=08" in url:
+                return STOCK_XML.format(ym="202608", tot="16,000")
+            return EMPTY_XML
+        latest = pc.fetch_latest_pork_stock(2026, 11, fetch=fake)
+        self.assertEqual(latest[:2], (2026, 9))
+        st = dict(latest[2], year=2026, month=9)
+        pst = pc.fetch_pork_stock(2026, 8, fetch=fake)
+        cur = pc.fetch_pork_consumer_month("202611", fetch=fake)
+        a = pc.build_monthly_pork_article(2026, 11, cur, [], st, pst)
+        md = a["body_markdown"]
+        self.assertIn("돼지고기 재고 (9월 최신): 16,213.6톤 (전월 16,000톤 대비 +213.6톤)", md)
+        self.assertIn("재고 (9월 최신)", md)
+        self.assertNotIn("11월 돼지고기 재고", md)
+        self.assertIsNone(pc.fetch_latest_pork_stock(2025, 1, max_back=2, fetch=lambda u: EMPTY_XML))
+
+    def test_real_units(self):
+        cur = [{"item": "삼겹살", "grade": "00", "price": 2795, "unit": "원/100g"}]
+        a = pc.build_monthly_pork_article(2026, 11, cur, [], {"total": 16213.6, "unit": "ton", "year": 2026, "month": 9}, None)
+        md = a["body_markdown"]
+        self.assertIn("- 삼겹살: 2,795원/100g", md)
+        self.assertIn("돼지고기 재고 (9월 최신): 16,213.6톤", md)
+
     def test_empty(self):
         self.assertEqual(pc.fetch_pork_consumer_month("202501", fetch=self.fake), [])
         self.assertIsNone(pc.fetch_pork_stock(2025, 1, fetch=self.fake))
